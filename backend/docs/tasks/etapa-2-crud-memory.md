@@ -17,9 +17,9 @@ Implementar a estrutura de domínio, persistência, serviço, controller e trata
 - `backend/src/main/java/com/luizmatt/memories/common/exception/GlobalExceptionHandler.java`
 
 **Checklist de implementação:**
-- [ ] Criar `record PageResponse<T>(List<T> content, int page, int size, long totalElements, int totalPages)` com método utilitário `from(Page<T> page)`
-- [ ] Criar hierarquia de exceções unchecked de domínio (`ResourceNotFoundException`, `InvalidParameterException`) sem acoplamento com HTTP
-- [ ] Implementar `GlobalExceptionHandler extends ResponseEntityExceptionHandler` retornando `ProblemDetail` (`application/problem+json`) para:
+- [x] Criar `record PageResponse<T>(List<T> content, int page, int size, long totalElements, int totalPages)` com método utilitário `from(Page<T> page)`
+- [x] Criar hierarquia de exceções unchecked de domínio (`ResourceNotFoundException`, `InvalidParameterException`) sem acoplamento com HTTP
+- [x] Implementar `GlobalExceptionHandler extends ResponseEntityExceptionHandler` retornando `ProblemDetail` (`application/problem+json`) para:
   - `MethodArgumentNotValidException` / `BindException` → `400`, `type: urn:memories:problem:validation-error`, lista `errors: [{field, message}]`
   - `MethodArgumentTypeMismatchException`, `ConstraintViolationException`, `InvalidParameterException` → `400`, `type: urn:memories:problem:invalid-parameter`
   - `ResourceNotFoundException` → `404`, `type: urn:memories:problem:not-found`
@@ -32,13 +32,13 @@ Implementar a estrutura de domínio, persistência, serviço, controller e trata
 - `backend/src/main/java/com/luizmatt/memories/memory/MemoryNotFoundException.java`
 
 **Checklist de implementação:**
-- [ ] Mapear entidade JPA `Memory` para a tabela `memory`:
+- [x] Mapear entidade JPA `Memory` para a tabela `memory`:
   - `id` com `@Id` e `@UuidGenerator(style = UuidGenerator.Style.TIME)`
   - `title`, `description`, `imageKey` (`image_key`), `favorite`
   - `createdAt` (`@CreatedDate`) e `updatedAt` (`@LastModifiedDate`) com `@EntityListeners(AuditingEntityListener.class)`
   - Sem Lombok: construtor protegido para JPA, construtor de domínio, getters explícitos, métodos de negócio (`updateText(title, description)`, `changeImageKey(imageKey)`, `markFavorite(boolean)`), `equals`/`hashCode` por `id`
-- [ ] Criar `MemoryRepository extends JpaRepository<Memory, UUID>`
-- [ ] Criar `MemoryNotFoundException extends ResourceNotFoundException`
+- [x] Criar `MemoryRepository extends JpaRepository<Memory, UUID>`
+- [x] Criar `MemoryNotFoundException extends ResourceNotFoundException`
 
 ### Task 2.3: DTOs e `MemoryMapper`
 **Arquivos:**
@@ -49,11 +49,11 @@ Implementar a estrutura de domínio, persistência, serviço, controller e trata
 - `backend/src/main/java/com/luizmatt/memories/memory/MemoryMapper.java`
 
 **Checklist de implementação:**
-- [ ] `CreateMemoryRequest`: `@NotBlank @Size(max = 120) String title`, `@NotBlank @Size(max = 5000) String description` com trim no construtor compacto
-- [ ] `UpdateMemoryRequest`: `@Size(min = 1, max = 120) String title`, `@Size(min = 1, max = 5000) String description` com trim no construtor compacto (se após trim ficar vazio, permanece `""` para disparar `@Size(min = 1)`)
-- [ ] `MemoryResponse`: `UUID id, String title, String description, String imageUrl, boolean favorite, long commentCount, Instant createdAt, Instant updatedAt`
-- [ ] `MemorySummaryResponse`: `UUID id, String title, String imageUrl, boolean favorite, long commentCount, Instant createdAt`
-- [ ] `MemoryMapper`: converte `Memory` para `MemoryResponse` e `MemorySummaryResponse` montando `imageUrl` como `"/api/v1/files/" + memory.getImageKey()`
+- [x] `CreateMemoryRequest`: `@NotBlank @Size(max = 120) String title`, `@NotBlank @Size(max = 5000) String description` com trim no construtor compacto
+- [x] `UpdateMemoryRequest`: `@Size(min = 1, max = 120) String title`, `@Size(min = 1, max = 5000) String description` com trim no construtor compacto (se após trim ficar vazio, permanece `""` para disparar `@Size(min = 1)`)
+- [x] `MemoryResponse`: `UUID id, String title, String description, String imageUrl, boolean favorite, long commentCount, Instant createdAt, Instant updatedAt`
+- [x] `MemorySummaryResponse`: `UUID id, String title, String imageUrl, boolean favorite, long commentCount, Instant createdAt`
+- [x] `MemoryMapper`: converte `Memory` para `MemoryResponse` e `MemorySummaryResponse` montando `imageUrl` como `"/api/v1/files/" + memory.getImageKey()`
 
 ### Task 2.4: `MemoryService` e Testes Unitários (`MemoryServiceTest`)
 **Arquivos:**
@@ -61,13 +61,13 @@ Implementar a estrutura de domínio, persistência, serviço, controller e trata
 - `backend/src/test/java/com/luizmatt/memories/memory/MemoryServiceTest.java`
 
 **Checklist de implementação:**
-- [ ] Implementar casos de uso em `MemoryService`:
+- [x] Implementar casos de uso em `MemoryService`:
   - `create(CreateMemoryRequest request)`
   - `findAll(int page, int size, String sort)` com validação de paginação (`page >= 0`, `1 <= size <= 50`) e allowlist de `sort` (`createdAt`, `title`)
   - `findById(UUID id)` (lança `MemoryNotFoundException` se não existir)
   - `update(UUID id, UpdateMemoryRequest request)` (atualiza parcialmente apenas campos não-nulos)
   - `delete(UUID id)` (lança `MemoryNotFoundException` se não existir)
-- [ ] Escrever testes unitários com Mockito e AssertJ em `MemoryServiceTest`:
+- [x] Escrever testes unitários com Mockito e AssertJ em `MemoryServiceTest`:
   - Criação com sucesso
   - Busca por ID existente e inexistente (`shouldThrowWhenMemoryDoesNotExist`)
   - Atualização parcial de título e descrição
@@ -80,13 +80,13 @@ Implementar a estrutura de domínio, persistência, serviço, controller e trata
 - `backend/src/test/java/com/luizmatt/memories/memory/MemoryControllerIT.java`
 
 **Checklist de implementação:**
-- [ ] Implementar endpoints em `/api/v1/memories`:
+- [x] Implementar endpoints em `/api/v1/memories`:
   - `POST /api/v1/memories` → `201 Created` + header `Location: /api/v1/memories/{id}` + `MemoryResponse`
   - `GET /api/v1/memories` → `200 OK` + `PageResponse<MemorySummaryResponse>` (defaults: `page=0`, `size=12`, `sort=createdAt,desc`)
   - `GET /api/v1/memories/{id}` → `200 OK` + `MemoryResponse`
   - `PATCH /api/v1/memories/{id}` → `200 OK` + `MemoryResponse`
   - `DELETE /api/v1/memories/{id}` → `204 No Content`
-- [ ] Escrever testes de integração em `MemoryControllerIT` (Testcontainers + MockMvc):
+- [x] Escrever testes de integração em `MemoryControllerIT` (Testcontainers + MockMvc):
   - `POST` válido retorna `201`, header `Location` e persiste no Postgres
   - `POST` com `title` em branco ou maior que 120 chars retorna `400` em formato `ProblemDetail` com `errors`
   - `GET /api/v1/memories` retorna página ordenada com `PageResponse`
@@ -99,8 +99,8 @@ Implementar a estrutura de domínio, persistência, serviço, controller e trata
 
 ## Verificação e Critérios de Aceite (Definition of Done)
 
-- [ ] `./mvnw test` passa todos os testes unitários (`MemoryServiceTest`)
-- [ ] `./mvnw verify` passa todos os testes de integração (`MemoryControllerIT`, `ApplicationIT`)
-- [ ] Todos os erros retornam `application/problem+json` sem vazar stack trace
-- [ ] Nenhuma entidade JPA é exposta no controller
-- [ ] Commit realizado: `feat: implement memory CRUD, pagination, validation and problem detail error handling`
+- [x] `./mvnw test` passa todos os testes unitários (`MemoryServiceTest`)
+- [x] `./mvnw verify` passa todos os testes de integração (`MemoryControllerIT`, `ApplicationIT`)
+- [x] Todos os erros retornam `application/problem+json` sem vazar stack trace
+- [x] Nenhuma entidade JPA é exposta no controller
+- [x] Commit realizado: `feat: implement memory CRUD, pagination, validation and problem detail error handling`
