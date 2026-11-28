@@ -621,10 +621,10 @@ Cada etapa é entregável sozinha e termina com `./mvnw verify` verde. Seguir a 
 - [x] Teste de integração "contexto sobe" com Testcontainers
 
 ### Etapa 2: CRUD de Memory (sem imagem real)
-- [ ] Entidade, repository, DTOs, mapper, service, controller
-- [ ] `GlobalExceptionHandler` com `ProblemDetail`
-- [ ] Validação + paginação com allowlist de `sort`
-- [ ] Testes unitários do service e de integração dos endpoints (feliz + erros)
+- [x] Entidade, repository, DTOs, mapper, service, controller
+- [x] `GlobalExceptionHandler` com `ProblemDetail`
+- [x] Validação + paginação com allowlist de `sort`
+- [x] Testes unitários do service e de integração dos endpoints (feliz + erros)
 
 ### Etapa 3: Upload de imagem
 - [ ] `ImageStorage` + `LocalImageStorage` + `ImageValidator` (magic bytes, 5 MB)
