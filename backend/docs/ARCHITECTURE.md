@@ -614,11 +614,11 @@ Cada etapa é entregável sozinha e termina com `./mvnw verify` verde. Seguir a 
 - [x] `.gitignore` (target, `.env`, uploads, IDE)
 
 ### Etapa 1: Esqueleto + Docker
-- [ ] `compose.yaml` com Postgres e healthcheck
-- [ ] `application.yml` + profiles `dev`/`test`/`prod`
-- [ ] Flyway funcionando com `V1`
-- [ ] Actuator `health` respondendo
-- [ ] Teste de integração "contexto sobe" com Testcontainers
+- [x] `compose.yaml` com Postgres e healthcheck
+- [x] `application.yml` + profiles `dev`/`test`/`prod`
+- [x] Flyway funcionando com `V1`
+- [x] Actuator `health` respondendo
+- [x] Teste de integração "contexto sobe" com Testcontainers
 
 ### Etapa 2: CRUD de Memory (sem imagem real)
 - [ ] Entidade, repository, DTOs, mapper, service, controller

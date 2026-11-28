@@ -1,0 +1,22 @@
+spring:
+  docker:
+    compose:
+      enabled: true
+      lifecycle-management: start-only
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/memories}
+    username: ${DB_USER:memories}
+    password: ${DB_PASS:memories}
+
+app:
+  storage:
+    local-path: ${STORAGE_LOCAL_PATH:./uploads}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
