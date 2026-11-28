@@ -1,0 +1,8 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+
+app:
+  storage:
+    local-path: ${java.io.tmpdir}/memories-test-uploads

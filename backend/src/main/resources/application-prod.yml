@@ -1,0 +1,17 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASS}
+
+app:
+  storage:
+    local-path: ${STORAGE_LOCAL_PATH}
+
+management:
+  endpoint:
+    health:
+      show-details: never
