@@ -1,6 +1,8 @@
 package com.luizmatt.memories.common.exception;
 
 import com.luizmatt.memories.common.web.PageResponse;
+import com.luizmatt.memories.storage.ImageTooLargeException;
+import com.luizmatt.memories.storage.UnsupportedImageTypeException;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.List;
 import java.util.Set;
@@ -122,6 +125,36 @@ class GlobalExceptionHandlerTest {
 	}
 
 	@Test
+	void shouldReturn413WhenImageTooLargeExceptionIsThrown() throws Exception {
+		mockMvc.perform(get("/test/image-too-large"))
+			.andExpect(status().isContentTooLarge())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.type").value("urn:memories:problem:image-too-large"))
+			.andExpect(jsonPath("$.status").value(413))
+			.andExpect(jsonPath("$.instance").value("/test/image-too-large"));
+	}
+
+	@Test
+	void shouldReturn413WhenMaxUploadSizeExceededExceptionIsThrown() throws Exception {
+		mockMvc.perform(get("/test/max-upload-size"))
+			.andExpect(status().isContentTooLarge())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.type").value("urn:memories:problem:image-too-large"))
+			.andExpect(jsonPath("$.status").value(413))
+			.andExpect(jsonPath("$.instance").value("/test/max-upload-size"));
+	}
+
+	@Test
+	void shouldReturn415WhenUnsupportedImageTypeExceptionIsThrown() throws Exception {
+		mockMvc.perform(get("/test/unsupported-image"))
+			.andExpect(status().isUnsupportedMediaType())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.type").value("urn:memories:problem:unsupported-image-type"))
+			.andExpect(jsonPath("$.status").value(415))
+			.andExpect(jsonPath("$.instance").value("/test/unsupported-image"));
+	}
+
+	@Test
 	void shouldReturn500WithoutExposingInternalExceptionMessage() throws Exception {
 		mockMvc.perform(get("/test/boom"))
 			.andExpect(status().isInternalServerError())
@@ -155,6 +188,21 @@ class GlobalExceptionHandlerTest {
 		@GetMapping("/test/constraint-violation")
 		String constraintViolation() {
 			throw new ConstraintViolationException("violação", Set.of());
+		}
+
+		@GetMapping("/test/image-too-large")
+		String imageTooLarge() {
+			throw new ImageTooLargeException(5L * 1024 * 1024);
+		}
+
+		@GetMapping("/test/max-upload-size")
+		String maxUploadSize() {
+			throw new MaxUploadSizeExceededException(5L * 1024 * 1024);
+		}
+
+		@GetMapping("/test/unsupported-image")
+		String unsupportedImage() {
+			throw new UnsupportedImageTypeException();
 		}
 
 		@GetMapping("/test/boom")
