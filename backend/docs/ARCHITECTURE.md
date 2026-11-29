@@ -627,10 +627,10 @@ Cada etapa é entregável sozinha e termina com `./mvnw verify` verde. Seguir a 
 - [x] Testes unitários do service e de integração dos endpoints (feliz + erros)
 
 ### Etapa 3: Upload de imagem
-- [ ] `ImageStorage` + `LocalImageStorage` + `ImageValidator` (magic bytes, 5 MB)
-- [ ] `POST /memories` com imagem, `PUT /{id}/image`, `GET /files/{key}`
-- [ ] Fluxos de consistência da seção 10 (compensação e after-commit)
-- [ ] Testes: tipo falso (`.jpg` com conteúdo inválido), arquivo grande, falha no banco remove arquivo
+- [x] `ImageStorage` + `LocalImageStorage` + `ImageValidator` (magic bytes, 5 MB)
+- [x] `POST /memories` com imagem, `PUT /{id}/image`, `GET /files/{key}`
+- [x] Fluxos de consistência da seção 10 (compensação e after-commit)
+- [x] Testes: tipo falso (`.jpg` com conteúdo inválido), arquivo grande, falha no banco remove arquivo
 
 ### Etapa 4: Comentários e favoritos
 - [ ] `comment/` completo com paginação

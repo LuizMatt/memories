@@ -6,11 +6,15 @@ import com.luizmatt.memories.memory.dto.CreateMemoryRequest;
 import com.luizmatt.memories.memory.dto.MemoryResponse;
 import com.luizmatt.memories.memory.dto.MemorySummaryResponse;
 import com.luizmatt.memories.memory.dto.UpdateMemoryRequest;
+import com.luizmatt.memories.storage.ImageStorage;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Locale;
 import java.util.Set;
@@ -20,23 +24,34 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class MemoryService {
 
-	static final String PLACEHOLDER_IMAGE_KEY = "placeholder.jpg";
 	private static final int MAX_PAGE_SIZE = 50;
 	private static final Set<String> ALLOWED_SORT_PROPERTIES = Set.of("createdAt", "title");
 
 	private final MemoryRepository memoryRepository;
 	private final MemoryMapper memoryMapper;
+	private final ImageStorage imageStorage;
 
-	public MemoryService(MemoryRepository memoryRepository, MemoryMapper memoryMapper) {
+	public MemoryService(
+		MemoryRepository memoryRepository,
+		MemoryMapper memoryMapper,
+		ImageStorage imageStorage
+	) {
 		this.memoryRepository = memoryRepository;
 		this.memoryMapper = memoryMapper;
+		this.imageStorage = imageStorage;
 	}
 
 	@Transactional
-	public MemoryResponse create(CreateMemoryRequest request) {
-		Memory memory = new Memory(request.title(), request.description(), PLACEHOLDER_IMAGE_KEY);
-		Memory saved = memoryRepository.save(memory);
-		return memoryMapper.toResponse(saved);
+	public MemoryResponse create(CreateMemoryRequest request, MultipartFile image) {
+		String imageKey = imageStorage.store(image);
+		try {
+			Memory memory = new Memory(request.title(), request.description(), imageKey);
+			Memory saved = memoryRepository.saveAndFlush(memory);
+			return memoryMapper.toResponse(saved);
+		} catch (RuntimeException ex) {
+			imageStorage.delete(imageKey);
+			throw ex;
+		}
 	}
 
 	public PageResponse<MemorySummaryResponse> findAll(int page, int size, String sort) {
@@ -65,9 +80,40 @@ public class MemoryService {
 	}
 
 	@Transactional
+	public MemoryResponse updateImage(UUID id, MultipartFile image) {
+		Memory memory = findEntityById(id);
+		String oldImageKey = memory.getImageKey();
+		String newImageKey = imageStorage.store(image);
+		try {
+			memory.changeImageKey(newImageKey);
+			Memory saved = memoryRepository.saveAndFlush(memory);
+			deleteAfterCommit(oldImageKey);
+			return memoryMapper.toResponse(saved);
+		} catch (RuntimeException ex) {
+			imageStorage.delete(newImageKey);
+			throw ex;
+		}
+	}
+
+	@Transactional
 	public void delete(UUID id) {
 		Memory memory = findEntityById(id);
+		String imageKey = memory.getImageKey();
 		memoryRepository.delete(memory);
+		deleteAfterCommit(imageKey);
+	}
+
+	private void deleteAfterCommit(String imageKey) {
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					imageStorage.delete(imageKey);
+				}
+			});
+		} else {
+			imageStorage.delete(imageKey);
+		}
 	}
 
 	private Memory findEntityById(UUID id) {

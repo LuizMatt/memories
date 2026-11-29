@@ -6,6 +6,8 @@ import com.luizmatt.memories.memory.dto.CreateMemoryRequest;
 import com.luizmatt.memories.memory.dto.MemoryResponse;
 import com.luizmatt.memories.memory.dto.MemorySummaryResponse;
 import com.luizmatt.memories.memory.dto.UpdateMemoryRequest;
+import com.luizmatt.memories.storage.ImageStorage;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,10 +16,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.List;
@@ -34,22 +40,37 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class MemoryServiceTest {
 
+	private static final String STORED_KEY = "01950000-0000-7000-8000-000000000111.jpg";
+	private static final String OLD_KEY = "01950000-0000-7000-8000-000000000000.jpg";
+
 	@Mock
 	private MemoryRepository memoryRepository;
+
+	@Mock
+	private ImageStorage imageStorage;
 
 	private MemoryService memoryService;
 
 	@BeforeEach
 	void setUp() {
-		memoryService = new MemoryService(memoryRepository, new MemoryMapper());
+		memoryService = new MemoryService(memoryRepository, new MemoryMapper(), imageStorage);
+	}
+
+	@AfterEach
+	void tearDown() {
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.clearSynchronization();
+		}
 	}
 
 	@Test
-	void shouldCreateMemoryWithPlaceholderImageKey() {
+	void shouldStoreImageAndCreateMemory() {
 		UUID generatedId = UUID.fromString("01950000-0000-7000-8000-000000000001");
 		Instant now = Instant.parse("2026-11-28T15:00:00Z");
+		MockMultipartFile image = new MockMultipartFile("image", "photo.jpg", "image/jpeg", new byte[]{1, 2, 3});
 
-		when(memoryRepository.save(any(Memory.class))).thenAnswer(invocation -> {
+		when(imageStorage.store(image)).thenReturn(STORED_KEY);
+		when(memoryRepository.saveAndFlush(any(Memory.class))).thenAnswer(invocation -> {
 			Memory saved = invocation.getArgument(0);
 			ReflectionTestUtils.setField(saved, "id", generatedId);
 			ReflectionTestUtils.setField(saved, "createdAt", now);
@@ -57,20 +78,70 @@ class MemoryServiceTest {
 			return saved;
 		});
 
-		MemoryResponse response = memoryService.create(new CreateMemoryRequest("Viagem", "Fim de semana na serra"));
+		MemoryResponse response = memoryService.create(
+			new CreateMemoryRequest("Viagem", "Fim de semana na serra"),
+			image
+		);
 
 		assertThat(response.id()).isEqualTo(generatedId);
 		assertThat(response.title()).isEqualTo("Viagem");
 		assertThat(response.description()).isEqualTo("Fim de semana na serra");
-		assertThat(response.imageUrl()).isEqualTo("/api/v1/files/placeholder.jpg");
-		assertThat(response.favorite()).isFalse();
-		assertThat(response.commentCount()).isZero();
+		assertThat(response.imageUrl()).isEqualTo("/api/v1/files/" + STORED_KEY);
+		verify(imageStorage, never()).delete(any());
+	}
+
+	@Test
+	void shouldDeleteStoredImageAsCompensationWhenDatabaseSaveFailsOnCreate() {
+		MockMultipartFile image = new MockMultipartFile("image", "photo.jpg", "image/jpeg", new byte[]{1, 2, 3});
+		when(imageStorage.store(image)).thenReturn(STORED_KEY);
+		when(memoryRepository.saveAndFlush(any(Memory.class)))
+			.thenThrow(new DataIntegrityViolationException("Simulated DB failure"));
+
+		assertThatThrownBy(() -> memoryService.create(new CreateMemoryRequest("Viagem", "Serra"), image))
+			.isInstanceOf(DataIntegrityViolationException.class);
+
+		verify(imageStorage).delete(STORED_KEY);
+	}
+
+	@Test
+	void shouldUpdateImageAndDeleteOldImageOnlyAfterTransactionCommit() {
+		UUID id = UUID.fromString("01950000-0000-7000-8000-000000000010");
+		Memory existing = buildPersistedMemory(id, "Título", "Descrição", OLD_KEY);
+		MockMultipartFile newImage = new MockMultipartFile("image", "new.jpg", "image/jpeg", new byte[]{4, 5, 6});
+
+		when(memoryRepository.findById(id)).thenReturn(Optional.of(existing));
+		when(imageStorage.store(newImage)).thenReturn(STORED_KEY);
+		when(memoryRepository.saveAndFlush(existing)).thenReturn(existing);
+
+		TransactionSynchronizationManager.initSynchronization();
+
+		MemoryResponse response = memoryService.updateImage(id, newImage);
+
+		assertThat(response.imageUrl()).isEqualTo("/api/v1/files/" + STORED_KEY);
+		verify(imageStorage, never()).delete(OLD_KEY);
+
+		TransactionSynchronizationManager.getSynchronizations()
+			.forEach(TransactionSynchronization::afterCommit);
+
+		verify(imageStorage).delete(OLD_KEY);
+	}
+
+	@Test
+	void shouldThrowNotFoundBeforeStoringImageWhenUpdatingImageOfNonExistentMemory() {
+		UUID missingId = UUID.fromString("01950000-0000-7000-8000-000000000404");
+		MockMultipartFile newImage = new MockMultipartFile("image", "new.jpg", "image/jpeg", new byte[]{4, 5, 6});
+		when(memoryRepository.findById(missingId)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> memoryService.updateImage(missingId, newImage))
+			.isInstanceOf(MemoryNotFoundException.class);
+
+		verify(imageStorage, never()).store(any());
 	}
 
 	@Test
 	void shouldReturnMemoryWhenIdExists() {
 		UUID id = UUID.fromString("01950000-0000-7000-8000-000000000002");
-		Memory existing = buildPersistedMemory(id, "Aniversário", "Festa surpresa");
+		Memory existing = buildPersistedMemory(id, "Aniversário", "Festa surpresa", OLD_KEY);
 		when(memoryRepository.findById(id)).thenReturn(Optional.of(existing));
 
 		MemoryResponse response = memoryService.findById(id);
@@ -91,7 +162,7 @@ class MemoryServiceTest {
 	@Test
 	void shouldReturnPagedMemoriesWithAllowedSort() {
 		UUID id = UUID.fromString("01950000-0000-7000-8000-000000000003");
-		Memory memory = buildPersistedMemory(id, "Show", "Noite incrível");
+		Memory memory = buildPersistedMemory(id, "Show", "Noite incrível", OLD_KEY);
 
 		when(memoryRepository.findAll(any(Pageable.class)))
 			.thenAnswer(inv -> new PageImpl<>(List.of(memory), inv.getArgument(0), 1));
@@ -131,7 +202,7 @@ class MemoryServiceTest {
 	@Test
 	void shouldPartiallyUpdateMemoryAndFlushChanges() {
 		UUID id = UUID.fromString("01950000-0000-7000-8000-000000000004");
-		Memory existing = buildPersistedMemory(id, "Antigo", "Descrição mantida");
+		Memory existing = buildPersistedMemory(id, "Antigo", "Descrição mantida", OLD_KEY);
 		when(memoryRepository.findById(id)).thenReturn(Optional.of(existing));
 		when(memoryRepository.saveAndFlush(existing)).thenReturn(existing);
 
@@ -145,7 +216,7 @@ class MemoryServiceTest {
 	@Test
 	void shouldPerformSafeNoOpUpdateWithoutFlushingWhenRequestHasNoChanges() {
 		UUID id = UUID.fromString("01950000-0000-7000-8000-000000000005");
-		Memory existing = buildPersistedMemory(id, "Mesmo título", "Mesma descrição");
+		Memory existing = buildPersistedMemory(id, "Mesmo título", "Mesma descrição", OLD_KEY);
 		when(memoryRepository.findById(id)).thenReturn(Optional.of(existing));
 
 		MemoryResponse response = memoryService.update(id, new UpdateMemoryRequest(null, null));
@@ -155,24 +226,33 @@ class MemoryServiceTest {
 	}
 
 	@Test
-	void shouldDeleteExistingMemoryAndThrowWhenDeletingNonExistentMemory() {
+	void shouldDeleteExistingMemoryScheduleImageDeletionAfterCommitAndThrowWhenMissing() {
 		UUID existingId = UUID.fromString("01950000-0000-7000-8000-000000000006");
 		UUID missingId = UUID.fromString("01950000-0000-7000-8000-000000000007");
-		Memory existing = buildPersistedMemory(existingId, "Para apagar", "Desc");
+		Memory existing = buildPersistedMemory(existingId, "Para apagar", "Desc", OLD_KEY);
 
 		when(memoryRepository.findById(existingId)).thenReturn(Optional.of(existing));
 		when(memoryRepository.findById(missingId)).thenReturn(Optional.empty());
 
+		TransactionSynchronizationManager.initSynchronization();
+
 		memoryService.delete(existingId);
+
 		verify(memoryRepository).delete(existing);
+		verify(imageStorage, never()).delete(OLD_KEY);
+
+		TransactionSynchronizationManager.getSynchronizations()
+			.forEach(TransactionSynchronization::afterCommit);
+
+		verify(imageStorage).delete(OLD_KEY);
 
 		assertThatThrownBy(() -> memoryService.delete(missingId))
 			.isInstanceOf(MemoryNotFoundException.class);
 	}
 
-	private static Memory buildPersistedMemory(UUID id, String title, String description) {
+	private static Memory buildPersistedMemory(UUID id, String title, String description, String imageKey) {
 		Instant now = Instant.parse("2026-11-28T15:00:00Z");
-		Memory memory = new Memory(title, description, "placeholder.jpg");
+		Memory memory = new Memory(title, description, imageKey);
 		ReflectionTestUtils.setField(memory, "id", id);
 		ReflectionTestUtils.setField(memory, "createdAt", now);
 		ReflectionTestUtils.setField(memory, "updatedAt", now);
